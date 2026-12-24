@@ -10,6 +10,13 @@ const { order: { v1: { OrderService } } } = grpc.loadPackageDefinition(definitio
 const client = new OrderService(process.env.GRPC_TARGET || 'localhost:50051', grpc.credentials.createInsecure());
 const invoke = (method, request) => new Promise((resolve, reject) => client[method](request, (err, value) => err ? reject(err) : resolve(value)));
 const kafka = new Kafka({ clientId: 'notification-worker', brokers, retry: { initialRetryTime: 300, retries: 8 } });
+const admin = kafka.admin();
+await admin.connect();
+await admin.createTopics({ waitForLeaders: true, topics: [
+  { topic: 'order.created', numPartitions: 1, replicationFactor: 1 },
+  { topic: 'order.created.dlq', numPartitions: 1, replicationFactor: 1 },
+] });
+await admin.disconnect();
 const consumer = kafka.consumer({ groupId: 'notification-worker' });
 const producer = kafka.producer();
 await consumer.connect();
