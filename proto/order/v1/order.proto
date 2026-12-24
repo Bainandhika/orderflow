@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package order.v1;
+option go_package = "orderflow/gen/order/v1;orderv1";
+
+service OrderService {
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc MarkNotified(MarkNotifiedRequest) returns (MarkNotifiedResponse);
+}
+
+message GetOrderRequest { string id = 1; }
+message MarkNotifiedRequest { string id = 1; }
+message MarkNotifiedResponse { bool updated = 1; }
+message Order {
+  string id = 1;
+  string customer_name = 2;
+  int64 amount = 3;
+  string status = 4;
+  string created_at = 5;
+}
