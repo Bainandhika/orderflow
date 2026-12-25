@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "replay-dlq": "node scripts/replay-dlq.js"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.12.6",
