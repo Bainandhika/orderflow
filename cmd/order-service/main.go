@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -135,7 +136,9 @@ func main() {
 		_ = page.Execute(w, struct{ Orders []app.Order }{orders})
 	})
 	mux.HandleFunc("POST /ui/orders", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "" && !strings.EqualFold(strings.TrimSuffix(r.Header.Get("Origin"), "/"), "http://"+r.Host) && !strings.EqualFold(strings.TrimSuffix(r.Header.Get("Origin"), "/"), "https://"+r.Host) {
+		origin, referer, fetchSite := r.Header.Get("Origin"), r.Referer(), r.Header.Get("Sec-Fetch-Site")
+		if !allowedUIOrigin(origin, referer, fetchSite, r.Host) {
+			log.Warn("ui origin rejected", "method", r.Method, "host", r.Host, "origin", origin, "referer_present", referer != "", "sec_fetch_site", fetchSite)
 			http.Error(w, "forbidden", 403)
 			return
 		}
@@ -160,6 +163,48 @@ func main() {
 		log.Error("http serve", "error", err)
 		os.Exit(1)
 	}
+}
+
+func allowedUIOrigin(origin, referer, fetchSite, requestHost string) bool {
+	if fetchSite != "" && fetchSite != "same-origin" {
+		return false
+	}
+	if origin != "" && origin != "null" {
+		return sameLocalOrigin(origin, requestHost)
+	}
+	return fetchSite == "same-origin" || (referer != "" && sameLocalReferer(referer, requestHost))
+}
+
+func sameLocalOrigin(origin, requestHost string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return sameLocalHost(u, requestHost)
+}
+
+func sameLocalReferer(referer, requestHost string) bool {
+	u, err := url.Parse(referer)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Hostname() == "" {
+		return false
+	}
+	return sameLocalHost(u, requestHost)
+}
+
+func sameLocalHost(u *url.URL, requestHost string) bool {
+	requestURL, err := url.Parse("//" + requestHost)
+	if err != nil || requestURL.Hostname() == "" || u.Hostname() == "" {
+		return false
+	}
+	if u.Port() != requestURL.Port() {
+		return false
+	}
+	originHost, requestHostname := strings.ToLower(u.Hostname()), strings.ToLower(requestURL.Hostname())
+	if originHost == requestHostname {
+		return true
+	}
+	loopback := func(host string) bool { return host == "localhost" || host == "127.0.0.1" || host == "::1" }
+	return loopback(originHost) && loopback(requestHostname)
 }
 
 func authorized(r *http.Request, key string) bool {
@@ -188,4 +233,3 @@ func duration(s string) time.Duration {
 	return d
 }
 func jsonEncode(w http.ResponseWriter, value any) error { return json.NewEncoder(w).Encode(value) }
-
