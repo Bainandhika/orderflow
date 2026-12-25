@@ -53,7 +53,20 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 --topic order.created.dlq --from-beginning
 ```
 
-To replay manually, publish the original event payload from a DLQ record back to `order.created` with its `order_id` as the Kafka key. Do this only after correcting the cause; this demo has no automated replay tool.
+To replay DLQ records, keep both `order-service` and `notification-worker` running so replayed events can be consumed and marked `notified`. The command uses a fresh consumer group on every run, reads the DLQ records that exist when it starts, and exits when it reaches that end offset. Replay all records with:
+
+```sh
+docker compose run --rm --no-deps notification-worker npm run replay-dlq
+```
+
+Replay one order by its UUID:
+
+```sh
+docker compose run --rm --no-deps notification-worker npm run replay-dlq -- \
+  --order-id 550e8400-e29b-41d4-a716-446655440000
+```
+
+The command prints each replayed `order_id` and a scanned/replayed count. Check `docker compose logs -f notification-worker order-service` and refresh <http://localhost:8080> to see the order status. Replaying an event is safe for this demo because `MarkNotified` is idempotent: an order already marked `notified` stays `notified` and its cache entry is invalidated again. Replay only after correcting the failure cause; no DLQ record is deleted by this command.
 
 ## Logs and configuration
 
