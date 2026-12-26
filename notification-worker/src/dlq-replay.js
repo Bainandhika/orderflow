@@ -25,8 +25,8 @@ export function matchesOrderId(record, orderId) {
   return orderId === null || record.orderId.toLowerCase() === orderId.toLowerCase();
 }
 
-export async function replayDLQ({ brokers, orderId = null, onReplay = () => {} }) {
-  const kafka = new Kafka({ clientId: 'orderflow-dlq-replay', brokers });
+export async function replayDLQ({ brokers, orderId = null, onReplay = () => {}, createKafka = opts => new Kafka(opts) }) {
+  const kafka = createKafka({ clientId: 'orderflow-dlq-replay', brokers });
   const admin = kafka.admin();
   let adminConnected = false;
   let consumer;
