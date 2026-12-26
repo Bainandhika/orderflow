@@ -74,6 +74,16 @@ func main() {
 	brokers := strings.Split(env("KAFKA_BROKERS", "localhost:9092"), ",")
 	go app.RunOutbox(ctx, store, &kafka.Writer{Addr: kafka.TCP(brokers...), Topic: "order.created", Balancer: &kafka.Hash{}}, duration(env("OUTBOX_POLL_INTERVAL", "1s")), log)
 
+	page := template.Must(template.ParseFiles("web/index.html"))
+	server := &http.Server{Addr: env("HTTP_ADDR", ":8080"), Handler: newMux(service, page, log), ReadHeaderTimeout: 5 * time.Second}
+	log.Info("http server listening", "addr", server.Addr)
+	if err = server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("http serve", "error", err)
+		os.Exit(1)
+	}
+}
+
+func newMux(service *app.Service, page *template.Template, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /orders", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, env("API_KEY", "local-dev-key-change-me")) {
@@ -124,7 +134,6 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		_ = jsonEncode(w, order)
 	})
-	page := template.Must(template.ParseFiles("web/index.html"))
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		orders, err := service.List(r.Context())
 		if err != nil {
@@ -157,12 +166,7 @@ func main() {
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
-	server := &http.Server{Addr: env("HTTP_ADDR", ":8080"), Handler: securityHeaders(mux), ReadHeaderTimeout: 5 * time.Second}
-	log.Info("http server listening", "addr", server.Addr)
-	if err = server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Error("http serve", "error", err)
-		os.Exit(1)
-	}
+	return securityHeaders(mux)
 }
 
 func allowedUIOrigin(origin, referer, fetchSite, requestHost string) bool {
